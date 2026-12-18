@@ -19,7 +19,9 @@ jobs:
       - name: Push Repo
         run: |
           git config user.name github-actions
-          git configuser.email github-actions@github.com
-          git add .
-          git commit -m "Modified Feed"
-          git push
+          git config user.email github-actions@github.com
+          git add feed.xml
+          if ! git diff --cached --quiet; then
+            git commit -m "Modified Feed"
+            git push
+          fi
