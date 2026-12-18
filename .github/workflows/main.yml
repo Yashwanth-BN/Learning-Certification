@@ -17,13 +17,4 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyyaml
       - name: Run Feed Generator
-        run: python feed.py
-      - name: Push Repo
-        run: |
-          git config user.name github-actions
-          git config user.email github-actions@github.com
-          git add feed.xml
-          if ! git diff --cached --quiet; then
-            git commit -m "Modified Feed"
-            git push
-          fi
+        run: Yashwanth-BN/podcastt-generator-learning@main
