@@ -1,38 +1,63 @@
+import os
+from pathlib import Path
+from urllib.parse import urljoin
+import xml.etree.ElementTree as ET
+
 import yaml
-import xml.etree.ElementTree as xml_tree
 
-with open('feed.yaml', 'r') as file:
-    yaml_data = yaml.safe_load(file)
 
-    rss_element = xml_tree.Element('rss',{'version':'2.0',
-    'xmlns:itunes':'http://www.itunes.com/dtds/podcast-1.0.dtd',
-    'xmlns:content':'http://purl.org/rss/1.0/modules/content/'})
+ROOT = Path(__file__).parent
+SITE_URL = os.environ.get("SITE_URL", "https://raybo.org/tfit-feed").rstrip("/")
+ITUNES_NS = "http://www.itunes.com/dtds/podcast-1.0.dtd"
+ET.register_namespace("itunes", ITUNES_NS)
 
-channel_element = xml_tree.SubElement(rss_element, 'channel')
 
-link_prefix = yaml_data['link']
+def add_text(parent, tag, text):
+    ET.SubElement(parent, tag).text = str(text)
 
-xml_tree.SubElement(channel_element, 'title').text = yaml_data['title']
-xml_tree.SubElement(channel_element, 'format').text = yaml_data['format']
-xml_tree.SubElement(channel_element, 'subtitle').text = yaml_data['subtitle']
-xml_tree.SubElement(channel_element, 'author').text = yaml_data['author']
-xml_tree.SubElement(channel_element, 'description').text = yaml_data['description']
-xml_tree.SubElement(channel_element, 'itunes:image',{'href': link_prefix + yaml_data['image']})
-xml_tree.SubElement(channel_element, 'link').text = link_prefix
-xml_tree.SubElement(channel_element, 'language').text = yaml_data['language']
 
-xml_tree.SubElement(channel_element, 'itunes:category',{'text': yaml_data['category']})
+def media_url(path):
+    return urljoin(f"{SITE_URL}/", path.lstrip("/"))
 
-for item in yaml_data['item']:
-    item_element = xml_tree.SubElement(channel_element, 'item')
-    xml_tree.SubElement(item_element, 'title').text = item['title']
-    xml_tree.SubElement(item_element, 'itunes:author').text =  yaml_data['author']
-    xml_tree.SubElement(item_element, 'description').text = item['description']
-    xml_tree.SubElement(item_element, 'itunes:duration').text = item['duration']
-    xml_tree.SubElement(item_element, 'pubDate').text = item['published']
-    xml_tree.SubElement(item_element, 'enclosure',{'url': link_prefix + item['file'],'type': yaml_data['format']})
 
-    enclosure = xml_tree.SubElement(item_element, 'enclosure',{'url': link_prefix + item['file'],'type': 'audio/mpeg', 'length': item['length']})
+def main():
+    with (ROOT / "feed.yaml").open(encoding="utf-8") as source:
+        metadata = yaml.safe_load(source)
 
-output_tree = xml_tree.ElementTree(rss_element)
-output_tree.write('podcast.xml',encoding='UTF-8',xml_declaration=True)
+    rss = ET.Element("rss", version="2.0")
+    channel = ET.SubElement(rss, "channel")
+    add_text(channel, "title", metadata["title"])
+    add_text(channel, "link", SITE_URL)
+    add_text(channel, "description", metadata["description"])
+    add_text(channel, "language", metadata["language"])
+    add_text(channel, f"{{{ITUNES_NS}}}author", metadata["author"])
+    add_text(channel, f"{{{ITUNES_NS}}}summary", metadata["description"])
+
+    image = ET.SubElement(channel, "image")
+    add_text(image, "url", media_url(metadata["image"]))
+    add_text(image, "title", metadata["title"])
+    add_text(image, "link", SITE_URL)
+
+    for episode in metadata["item"]:
+        item = ET.SubElement(channel, "item")
+        add_text(item, "title", episode["title"])
+        add_text(item, "description", episode["description"].strip())
+        add_text(item, "pubDate", episode["published"])
+        file_url = media_url(episode["file"])
+        ET.SubElement(
+            item,
+            "enclosure",
+            url=file_url,
+            length=str(int(str(episode["length"]).replace(",", ""))),
+            type=metadata["format"],
+        )
+        add_text(item, "guid", file_url)
+        add_text(item, f"{{{ITUNES_NS}}}duration", episode["duration"])
+
+    ET.indent(rss, space="  ")
+    tree = ET.ElementTree(rss)
+    tree.write(ROOT / "feed.xml", encoding="utf-8", xml_declaration=True)
+
+
+if __name__ == "__main__":
+    main()
